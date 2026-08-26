@@ -11,6 +11,14 @@ PAIRS = {
     "EURGBP": "EURGBP=X", "GOLD": "GC=F", "BTCUSD": "BTC-USD"
 }
 
+def get_session():
+    h = datetime.datetime.utcnow().hour
+    if 0 <= h < 8: return "ASIA"
+    if 8 <= h < 13: return "LONDON"
+    if 13 <= h < 16: return "LONDON/NY OVERLAP 🔥"
+    if 16 <= h < 22: return "NY"
+    return "ASIA"
+
 def send(msg):
     requests.post(TELEGRAM_URL, json={"chat_id": CHAT_ID, "text": msg, "parse_mode": "Markdown"}, timeout=15)
 
@@ -35,14 +43,16 @@ def detect_smc(df):
     fvg_bear = df.iloc[-2]['High'] < df.iloc[-3]['Low']
     sweep_bull = last['Low'] < low20 and last['Close'] > low20
     sweep_bear = last['High'] > high20 and last['Close'] < high20
-    hour = datetime.datetime.utcnow().hour
-    london = 8 <= hour <= 12
     
-    score_bull = sum([bos_bull, ob_bull, fvg_bull, sweep_bull, london])
-    score_bear = sum([bos_bear, ob_bear, fvg_bear, sweep_bear, london])
+    session = get_session()
+    # All sessions valid, but Overlap gets bonus
+    bonus = 1 if "OVERLAP" in session else 0
     
-    if score_bull >= 3: return "BUY", score_bull, last['Close']
-    if score_bear >= 3: return "SELL", score_bear, last['Close']
+    score_bull = sum([bos_bull, ob_bull, fvg_bull, sweep_bull]) + bonus
+    score_bear = sum([bos_bear, ob_bear, fvg_bear, sweep_bear]) + bonus
+    
+    if score_bull >= 3: return "BUY", score_bull, last['Close'], session
+    if score_bear >= 3: return "SELL", score_bear, last['Close'], session
     return None
 
 def main():
@@ -50,10 +60,13 @@ def main():
         df = get_data(sym)
         res = detect_smc(df)
         if res:
-            side, score, price = res
+            side, score, price, sess = res
             sl = price * 0.998 if side=="BUY" else price * 1.002
             tp = price * 1.004 if side=="BUY" else price * 0.996
-            msg = f"💎 *SMC {name} {side}*\nPrice: {round(price,5)}\nConf: {score}/5 | SL: {round(sl,5)} TP: {round(tp,5)}\nLondon+BOS+OB+FVG"
+            msg = f"💎 *SMC {name} {side}* | {sess}\n"
+            msg += f"Price: {round(price,5)} | Conf: {score}/4\n"
+            msg += f"SL: {round(sl,5)} | TP: {round(tp,5)}\n"
+            msg += f"BOS+OB+FVG+Sweep"
             send(msg)
             time.sleep(2)
 
