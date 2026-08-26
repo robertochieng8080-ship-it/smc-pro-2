@@ -59,6 +59,7 @@ def detect_smc(df):
 
 def main():
     session = get_session()
+    minute = datetime.datetime.utcnow().minute
     found = 0
     for name, sym in PAIRS.items():
         df = get_data(sym)
@@ -72,8 +73,9 @@ def main():
             found += 1
             time.sleep(2)
     
-    if found == 0:
-        send(f"✅ *SMC Bot Alive* | Session: {session}\nScanned 12 pairs - No 3/4 confluence right now. Waiting...")
+    # Heartbeat only at hour 0 (once per hour)
+    if found == 0 and minute < 15:
+        send(f"✅ *SMC Alive* | {session}\nScanned 12 pairs - Waiting for setup...")
 
 if __name__ == "__main__":
     main()
