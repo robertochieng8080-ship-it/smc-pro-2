@@ -28,12 +28,15 @@ def get_data(symbol):
         if df.empty: return None
         if isinstance(df.columns, pd.MultiIndex): df.columns = df.columns.get_level_values(0)
         return df.dropna()
-    except: return None
+    except:
+        return None
 
 def detect_smc(df):
     if df is None or len(df) < 30: return None
-    last = df.iloc[-1]; prev20 = df.iloc[-21:-1]
-    high20 = prev20['High'].max(); low20 = prev20['Low'].min()
+    last = df.iloc[-1]
+    prev20 = df.iloc[-21:-1]
+    high20 = prev20['High'].max()
+    low20 = prev20['Low'].min()
     
     bos_bull = last['Close'] > high20
     bos_bear = last['Close'] < low20
@@ -45,7 +48,6 @@ def detect_smc(df):
     sweep_bear = last['High'] > high20 and last['Close'] < high20
     
     session = get_session()
-    # All sessions valid, but Overlap gets bonus
     bonus = 1 if "OVERLAP" in session else 0
     
     score_bull = sum([bos_bull, ob_bull, fvg_bull, sweep_bull]) + bonus
@@ -56,6 +58,8 @@ def detect_smc(df):
     return None
 
 def main():
+    session = get_session()
+    found = 0
     for name, sym in PAIRS.items():
         df = get_data(sym)
         res = detect_smc(df)
@@ -63,11 +67,13 @@ def main():
             side, score, price, sess = res
             sl = price * 0.998 if side=="BUY" else price * 1.002
             tp = price * 1.004 if side=="BUY" else price * 0.996
-            msg = f"💎 *SMC {name} {side}* | {sess}\n"
-            msg += f"Price: {round(price,5)} | Conf: {score}/4\n"
-            msg += f"SL: {round(sl,5)} | TP: {round(tp,5)}\n"
-            msg += f"BOS+OB+FVG+Sweep"
+            msg = f"💎 *SMC {name} {side}* | {sess}\nPrice: {round(price,5)} | Conf: {score}/4\nSL: {round(sl,5)} | TP: {round(tp,5)}"
             send(msg)
+            found += 1
             time.sleep(2)
+    
+    if found == 0:
+        send(f"✅ *SMC Bot Alive* | Session: {session}\nScanned 12 pairs - No 3/4 confluence right now. Waiting...")
 
-if __name__ == "__main__": main()
+if __name__ == "__main__":
+    main()
